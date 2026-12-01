@@ -208,24 +208,75 @@ section { scroll-margin-top: 70px; }
 .plan .ticks { flex: 1; margin: 16px 0 22px; padding: 0; list-style: none; }
 .plan .btn { width: 100%; }
 
-/* Download cards */
-.dl-status { text-align: center; color: var(--muted); min-height: 1.6em; margin: 0 auto 26px; max-width: 680px; }
+/* Download page: one big button for the visitor's system, then every file in one list */
+.dl-hero { padding-bottom: clamp(40px, 6vw, 64px); }
+.dl-cta[hidden] { display: none; }
+.dl-main { min-height: 68px; padding: 12px 26px 12px 22px; gap: 3px 14px; align-content: center; border-radius: 14px; justify-content: flex-start; text-align: left; display: inline-grid; grid-template-columns: auto auto; }
+.dl-main svg { width: 24px; height: 24px; grid-row: span 2; }
+.dl-main .dl-label { font-size: 1.14rem; }
+.dl-main .sub { grid-column: 2; font-size: 0.86rem; text-wrap: balance; }
+.dl-main.btn-secondary .dl-label { font-size: 1.04rem; }
+.dl-main.btn-secondary svg { width: 20px; height: 20px; }
+.dl-main:not(:has(svg)) { grid-template-columns: auto; text-align: center; }
+.dl-main:not(:has(svg)) .sub { grid-column: 1; }
+.dl-other, .dl-any, .dl-meta { color: var(--muted); font-size: 0.93rem; margin: 14px auto 0; max-width: 680px; text-wrap: balance; }
+.dl-other a { display: inline-block; padding: 6px 2px; }
+.dl-any { font-size: 1.02rem; color: var(--text); margin-top: 0; }
+.dl-meta { min-height: 3.2em; }
 .dl-status[data-state="error"], .dl-status[data-state="none"] { color: var(--text); }
-.dl-status button { margin-left: 8px; }
-.platforms { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
-@media (max-width: 920px) { .platforms { grid-template-columns: 1fr; max-width: 560px; margin: 0 auto; } }
-.platform { position: relative; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 26px; display: flex; flex-direction: column; }
-.platform.is-yours { border-color: var(--accent-fill); box-shadow: 0 0 0 1px var(--accent-fill), var(--shadow); }
-.platform .yours { display: none; position: absolute; top: -12px; left: 22px; background: var(--accent-fill); color: var(--on-accent); font-size: 0.78rem; font-weight: 650; padding: 3px 10px; border-radius: 999px; }
-.platform.is-yours .yours { display: inline-block; }
-.platform header { display: flex; align-items: center; gap: 12px; margin-bottom: 6px; }
-.platform header svg { width: 30px; height: 30px; color: var(--accent); }
-.platform h2 { font-size: 1.4rem; margin: 0; }
-.platform .req { color: var(--muted); font-size: 0.92rem; margin-bottom: 18px; }
-.platform .buttons { display: grid; gap: 10px; margin-top: auto; }
-.platform .buttons .btn { justify-content: space-between; text-align: left; }
-.platform .meta { color: var(--muted); font-size: 0.85rem; margin: 14px 0 0; }
-.dl-extra { margin-top: 34px; display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; }
+.dl-status { display: block; }
+.dl-status button { display: flex; margin: 10px auto 6px; }
+.dl-hero-req { display: block; }
+.dl-hero-req[hidden] { display: none; }
+.dl-hero-req code { font-size: 0.86em; }
+
+.dl-all > h2, .dl-help > h2 { font-size: 1.45rem; margin-bottom: 18px; }
+.dl-list { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
+.dl-row { display: grid; grid-template-columns: minmax(0, 360px) minmax(0, 1fr); gap: 16px 40px; align-items: center; padding: 22px 26px; }
+.dl-row + .dl-row { border-top: 1px solid var(--border); }
+.dl-os { display: flex; align-items: center; gap: 10px; }
+.dl-os svg { width: 26px; height: 26px; flex: none; color: var(--accent); }
+.dl-os h3 { font-size: 1.22rem; margin: 0; }
+.dl-yours { display: none; background: var(--accent-soft); color: var(--accent); font-size: 0.76rem; font-weight: 650; line-height: 1.5; padding: 2px 9px; border-radius: 999px; }
+.dl-row.is-yours .dl-yours { display: inline-block; }
+.dl-req { color: var(--muted); font-size: 0.92rem; line-height: 1.5; margin: 6px 0 0; }
+.dl-files { display: flex; flex-wrap: wrap; gap: 10px; list-style: none; margin: 0; padding: 0; }
+.dl-file { display: grid; grid-template-columns: auto auto; justify-content: start; column-gap: 10px; row-gap: 1px; min-height: 54px; padding: 8px 16px 8px 13px; text-align: left; font-size: 0.97rem; }
+.dl-file svg { grid-row: span 2; color: var(--accent); }
+.dl-file .sub { grid-column: 2; color: var(--muted); opacity: 1; font-size: 0.84rem; }
+.dl-file:not(:has(svg)) { grid-template-columns: auto; padding-left: 16px; }
+.dl-file:not(:has(svg)) .sub { grid-column: 1; }
+@media (max-width: 860px) {
+  .dl-row { grid-template-columns: 1fr; padding: 20px; }
+}
+@media (max-width: 560px) {
+  .dl-cta { flex-direction: column; align-items: stretch; }
+  .dl-row { padding: 18px 16px; }
+  .dl-files { flex-direction: column; }
+  .dl-file { grid-template-columns: auto auto 1fr; align-items: center; }
+  .dl-file svg { grid-row: auto; }
+  .dl-file .sub { grid-column: auto; text-align: right; }
+  .dl-file:not(:has(svg)) { grid-template-columns: auto 1fr; }
+  .dl-file:not(:has(svg)) .sub { grid-column: auto; }
+}
+
+.dl-help { padding-top: clamp(40px, 6vw, 64px); }
+.dl-help-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 28px clamp(32px, 6vw, 72px); }
+.dl-help h3 { margin-bottom: 0.45em; }
+.dl-help p, .dl-help dd { color: var(--muted); font-size: 0.96rem; }
+.dl-help p + h3 { margin-top: 1.6em; }
+.dl-help p:last-child { margin-bottom: 0; }
+.dl-install { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px 18px; margin: 0; }
+.dl-install dt { font-weight: 620; font-size: 0.96rem; }
+.dl-install dd { margin: 0; }
+@media (max-width: 760px) {
+  .dl-help-grid { grid-template-columns: 1fr; }
+}
+@media (max-width: 420px) {
+  .dl-install { grid-template-columns: 1fr; gap: 2px; }
+  .dl-install dd { margin-bottom: 12px; }
+}
+.dl-support { margin: clamp(40px, 6vw, 64px) auto 72px; padding-top: 24px; border-top: 1px solid var(--border); }
 
 /* Prose pages */
 .page-head { padding: clamp(48px, 7vw, 84px) 0 clamp(20px, 3vw, 32px); }
@@ -274,4 +325,3 @@ details > div { padding: 0 18px 4px; color: var(--muted); }
   .card svg { margin: 0; grid-row: span 2; }
   .card h3 { margin-bottom: 4px; }
 }
-.dl-extra .note { margin: 0; }
