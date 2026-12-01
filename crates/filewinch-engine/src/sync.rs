@@ -176,9 +176,22 @@ fn excludes(patterns: &[String]) -> Result<GlobSet> {
 }
 
 /// Lists a folder into name → entry, resolving symlinks when asked and dropping excluded items.
-fn listing(r: &dyn Remote, dir: &RPath, rel: &str, opts: &SyncOptions, ex: &GlobSet) -> Result<BTreeMap<String, Entry>> {
+/// An item whose name isn't a single path component (`..`, `a/b`) is left out and reported in
+/// `conflicts`, so no copy or delete is ever planned outside the synced folders.
+fn listing(
+    r: &dyn Remote,
+    dir: &RPath,
+    rel: &str,
+    opts: &SyncOptions,
+    ex: &GlobSet,
+    conflicts: &mut Vec<SyncConflict>,
+) -> Result<BTreeMap<String, Entry>> {
     let mut out = BTreeMap::new();
     for e in r.list(dir)? {
+        if let Err(err) = dir.child(&e.name) {
+            conflicts.push(SyncConflict { rel: join_rel(rel, &e.name.escape_debug().to_string()), reason: err.message });
+            continue;
+        }
         let rel_path = join_rel(rel, &e.name);
         if ex.is_match(&e.name) || ex.is_match(&rel_path) {
             continue;
@@ -225,9 +238,9 @@ pub fn compare_with(
     let mut stack = vec![(String::new(), a_dir.clone(), b_dir.clone(), 0u32)];
     while let Some((rel, ad, bd, depth)) = stack.pop() {
         cancel.check()?;
-        let la = listing(a, &ad, &rel, opts, &ex)?;
+        let la = listing(a, &ad, &rel, opts, &ex, &mut plan.conflicts)?;
         cancel.check()?;
-        let lb = listing(b, &bd, &rel, opts, &ex)?;
+        let lb = listing(b, &bd, &rel, opts, &ex, &mut plan.conflicts)?;
         let names: BTreeSet<&String> = la.keys().chain(lb.keys()).collect();
         for name in names {
             cancel.check()?;
@@ -340,8 +353,15 @@ fn same_content(a: &dyn Remote, ea: &Entry, b: &dyn Remote, eb: &Entry, run: &mu
     Ok(hash_file(a, &ea.path, HashAlgo::Sha256, &mut chunk)? == hash_file(b, &eb.path, HashAlgo::Sha256, &mut chunk)?)
 }
 
+/// `rel` ("css/site.css") under `dir`, or None if any of its parts isn't a single path
+/// component, so a relative path can never lead outside `dir`.
+fn under(dir: &RPath, rel: &str) -> Option<RPath> {
+    rel.split('/').try_fold(dir.clone(), |p, name| p.child(name).ok())
+}
+
 /// Turns a plan into jobs: copies grouped by destination folder (overwriting), deletes per
-/// side. Enqueue them in order; copies come before deletes.
+/// side. Enqueue them in order; copies come before deletes. An action whose `rel` would lead
+/// outside the synced folders is dropped ([`compare`] never plans one).
 pub fn apply(plan: &SyncPlan, a: Arc<dyn Remote>, b: Arc<dyn Remote>) -> Vec<Job> {
     use SyncActionKind::*;
     let mut groups: BTreeMap<(SyncActionKind, String), Vec<RPath>> = BTreeMap::new();
@@ -350,9 +370,11 @@ pub fn apply(plan: &SyncPlan, a: Arc<dyn Remote>, b: Arc<dyn Remote>) -> Vec<Job
             CopyAToB | DeleteInA => &plan.a_dir,
             CopyBToA | DeleteInB => &plan.b_dir,
         };
+        let Some(src) = under(src_dir, &act.rel) else { continue };
+        // A prefix of a checked `rel`, so joining it below stays inside the synced folders.
         let rel_parent = act.rel.rfind('/').map_or("", |i| &act.rel[..i]).to_string();
         let key_dir = if matches!(act.kind, DeleteInA | DeleteInB) { String::new() } else { rel_parent };
-        groups.entry((act.kind, key_dir)).or_default().push(src_dir.join(&act.rel));
+        groups.entry((act.kind, key_dir)).or_default().push(src);
     }
     let mut jobs = Vec::new();
     for ((kind, rel_parent), paths) in groups {

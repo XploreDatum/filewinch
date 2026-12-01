@@ -133,7 +133,7 @@ impl Client {
             match row {
                 ObjectRow::Subdir { subdir } => {
                     let name = subdir.strip_prefix(prefix).unwrap_or(&subdir).trim_end_matches('/');
-                    if !name.is_empty() && dirs_seen.insert(name.to_string()) {
+                    if RPath::is_component(name) && dirs_seen.insert(name.to_string()) {
                         out.push(dir_entry(dir.join(name)));
                     }
                 }
@@ -144,8 +144,8 @@ impl Client {
                     }
                     let is_marker = rel.ends_with('/') || is_dir_type(content_type.as_deref());
                     let rel = rel.trim_end_matches('/');
-                    if rel.is_empty() || rel.contains('/') {
-                        continue; // "a//b"-style names RPath can't address
+                    if !RPath::is_component(rel) {
+                        continue; // "a//b"-style names (and `.`, `..`) RPath can't address
                     }
                     if is_marker {
                         if dirs_seen.insert(rel.to_string()) {

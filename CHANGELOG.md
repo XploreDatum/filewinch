@@ -76,4 +76,24 @@ The first public release.
   Windows installer (`.msi`) and portable `.zip`, and Linux AppImages and `.tar.gz` packages
   for x86_64 and ARM64, with SHA-256 checksums.
 
+### Security
+
+- **Downloads stay in the folder you chose.** An item a server lists under a name that isn't a
+  plain file name is skipped and shown as failed in Transfers (or as a conflict in Sync), and
+  the rest of the transfer carries on. FTP listings, Dropbox, Box and OneDrive also leave such
+  items out.
+- **Safer permissions on downloaded files.** A file downloaded to your computer no longer takes
+  the setuid, setgid or sticky bit, or write access for other users, from the server.
+- **Opened and dragged-out copies can't run as programs.** The copies Filewinch keeps to open a
+  server's file, drag it out or preview it are readable by you only and never executable.
+  Saving an edited file replaces its contents on the server and leaves its permissions there as
+  they were.
+- **Downloads are marked as coming from the internet.** On macOS, files Filewinch creates are
+  quarantined, so Gatekeeper checks one before it first runs; on Windows, downloaded files get
+  the "downloaded from the internet" mark.
+- **No stale copies.** Copies staged for dragging out and image previews are kept per launch, so
+  a copy made in an earlier session, possibly for another server, is never handed out again.
+- **Stricter cloud sign-in.** A sign-in response that doesn't belong to the sign-in Filewinch
+  started is ignored instead of ending it, and nothing it says is shown.
+
 [0.9.0]: https://github.com/XploreDatum/filewinch/releases/tag/v0.9.0

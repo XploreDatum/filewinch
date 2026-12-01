@@ -39,6 +39,7 @@ cat > "$stage/Contents/Info.plist" <<PLIST
   <key>LSApplicationCategoryType</key><string>public.app-category.developer-tools</string>
   <key>NSHighResolutionCapable</key><true/>
   <key>NSSupportsAutomaticGraphicsSwitching</key><true/>
+  <key>LSFileQuarantineEnabled</key><true/>
   <key>NSHumanReadableCopyright</key><string>Filewinch</string>
 </dict>
 </plist>

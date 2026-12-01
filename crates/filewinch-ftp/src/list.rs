@@ -60,10 +60,13 @@ pub fn format_timeval(t: SystemTime) -> String {
     format!("{y:04}{m:02}{d:02}{:02}{:02}{:02}", r / 3600, r / 60 % 60, r % 60)
 }
 
-fn entry(dir: &RPath, name: &str, kind: EntryKind) -> Entry {
-    Entry {
-        name: name.to_string(),
-        path: dir.join(name),
+/// None when `name` isn't a single path component (`..`, `a/b`, a NUL): such a line is
+/// skipped. The name is the path's last component, so the two can't disagree.
+fn entry(dir: &RPath, name: &str, kind: EntryKind) -> Option<Entry> {
+    let path = dir.child(name).ok()?;
+    Some(Entry {
+        name: path.name().to_string(),
+        path,
         kind,
         size: None,
         modified: None,
@@ -72,7 +75,7 @@ fn entry(dir: &RPath, name: &str, kind: EntryKind) -> Entry {
         group: None,
         link_target: None,
         extra: vec![], checksums: Vec::new(), shared: None,
-    }
+    })
 }
 
 /// One MLSD/MLST line: `fact=value;fact=value; name`. Returns None for `.`/`..` (cdir/pdir).
@@ -83,7 +86,7 @@ pub fn parse_mlsd_line(dir: &RPath, line: &str) -> Option<Entry> {
     if name.is_empty() || name == "." || name == ".." {
         return None;
     }
-    let mut e = entry(dir, name, EntryKind::File);
+    let mut e = entry(dir, name, EntryKind::File)?;
     for fact in facts.split(';').filter(|f| !f.is_empty()) {
         let (k, v) = fact.split_once('=').unwrap_or((fact, ""));
         match k.to_ascii_lowercase().as_str() {
@@ -205,7 +208,7 @@ fn parse_unix(dir: &RPath, line: &str, now: SystemTime) -> Option<Entry> {
     if name == "." || name == ".." || name.is_empty() {
         return None;
     }
-    let mut e = entry(dir, name, kind);
+    let mut e = entry(dir, name, kind)?;
     e.link_target = target;
     e.mode = parse_mode(perm);
     e.size = if kind == EntryKind::Dir { None } else { size };
@@ -265,7 +268,7 @@ fn parse_dos(dir: &RPath, line: &str) -> Option<Entry> {
         return None;
     }
     let is_dir = t[2].1.eq_ignore_ascii_case("<DIR>");
-    let mut e = entry(dir, name, if is_dir { EntryKind::Dir } else { EntryKind::File });
+    let mut e = entry(dir, name, if is_dir { EntryKind::Dir } else { EntryKind::File })?;
     if !is_dir {
         e.size = Some(t[2].1.replace(',', "").parse().ok()?);
     }

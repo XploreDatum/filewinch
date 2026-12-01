@@ -258,7 +258,7 @@ impl BoxDrive {
             for v in page["entries"].as_array().into_iter().flatten() {
                 let Some(name) = v["name"]
                     .as_str()
-                    .filter(|n| !n.is_empty() && !n.contains('/'))
+                    .filter(|n| RPath::is_component(n))
                 else {
                     continue;
                 };

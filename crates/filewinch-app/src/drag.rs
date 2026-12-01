@@ -13,7 +13,7 @@ use std::path::PathBuf;
 use filewinch_core::RPath;
 use rune::{DragItem, DragOutcome, FileDialogOptions, Tx};
 
-use crate::edit_watch::cache_dir;
+use crate::edit_watch::{cache_dir, cache_path, launch_id};
 use crate::pane::Source;
 use crate::transfers::engine::{ConflictPolicy, Job, Op};
 use crate::transfers::model::Purpose;
@@ -22,9 +22,11 @@ use crate::ui::{DragSrc, Tone, Ui};
 /// Whether rows can be dragged out to the file manager (Rune's `drag_out` is macOS only).
 pub const DRAG_OUT: bool = cfg!(target_os = "macos");
 
-/// Where a remote item is staged for a drag out.
+/// Where a remote item is staged for a drag out: `<cache>/drag/<launch>/<session>/<path>`.
+/// The launch part keeps a copy an earlier launch staged (whose session numbers restart at 1
+/// and may belong to another server) from ever being handed out.
 pub fn staged_path(session: u64, path: &RPath) -> PathBuf {
-    cache_dir("drag").join(session.to_string()).join(path.as_str().trim_start_matches('/'))
+    cache_path(&cache_dir("drag").join(launch_id()).join(session.to_string()), path)
 }
 
 impl Ui {
@@ -105,7 +107,7 @@ impl Ui {
         for (dir, paths) in by_dir {
             // Staged into a hidden incoming folder, then renamed into place whole, so Finder
             // never copies half a file.
-            let incoming = cache_dir("drag").join(".incoming").join(format!("{}-{}", src.session, self.next_id()));
+            let incoming = cache_dir("drag").join(".incoming").join(format!("{}-{}-{}", launch_id(), src.session, self.next_id()));
             if let Err(e) = std::fs::create_dir_all(&incoming) {
                 self.notify(Tone::Error, "Couldn't prepare the drag: the cache folder isn't writable.", Some(e.to_string()));
                 return;
@@ -130,6 +132,12 @@ impl Ui {
             return; // the failed job shows in Transfers
         }
         for (session, path, incoming) in files {
+            // Handed to other apps: never with the server's permissions (an executable copy
+            // would run as a program when opened).
+            if let Err(e) = filewinch_local::make_private(&incoming) {
+                self.notify(Tone::Warning, format!("Couldn't stage “{}” for dragging.", path.name()), Some(e.to_string()));
+                continue;
+            }
             let dest = staged_path(session, &path);
             if let Some(parent) = dest.parent() {
                 let _ = std::fs::create_dir_all(parent);
@@ -205,5 +213,22 @@ impl Ui {
                 }
             },
         );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn staged_copies_are_kept_per_launch_and_session() {
+        let p = RPath::new("/var/www/a.txt");
+        assert_eq!(launch_id().len(), 16);
+        assert_eq!(launch_id(), launch_id(), "one name for the whole launch");
+        assert_eq!(staged_path(3, &p), cache_dir("drag").join(launch_id()).join("3").join("var").join("www").join("a.txt"));
+        assert_ne!(staged_path(3, &p), staged_path(4, &p));
+        // A server name stays one name inside the staging folder.
+        let odd = staged_path(3, &RPath::new("/up/..\\..\\evil"));
+        assert!(odd.starts_with(cache_dir("drag").join(launch_id()).join("3").join("up")), "{odd:?}");
     }
 }

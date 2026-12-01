@@ -61,8 +61,8 @@ impl Listener {
     }
 
     /// Waits for `GET /callback?code=…&state=…`. Stray requests (favicon, other paths) get a
-    /// 404 and the wait goes on; a provider error, a wrong `state`, the deadline or `cancel`
-    /// end it.
+    /// 404 and a callback without this sign-in's `state` a 400, and the wait goes on; a provider
+    /// error carrying the right `state`, the deadline or `cancel` end it.
     pub(crate) fn wait_for_code(
         &self,
         provider: Provider,
@@ -117,7 +117,10 @@ fn port_list(ports: &[u16]) -> String {
     }
 }
 
-/// `Ok(Some(code))` on success, `Ok(None)` to keep waiting, `Err` to end the sign-in.
+/// `Ok(Some(code))` on success, `Ok(None)` to keep waiting, `Err` to end the sign-in. Only a
+/// callback carrying this sign-in's `state` can do either of the last two: any other page could
+/// send the browser to the loopback address, so a missing or wrong `state` is ignored, and
+/// nothing such a request says reaches the app.
 fn handle(mut stream: TcpStream, provider: Provider, state: &str) -> Result<Option<String>> {
     // A broken or slow connection is the browser's problem, not a reason to stop waiting.
     let _ = stream.set_nonblocking(false);
@@ -142,6 +145,16 @@ fn handle(mut stream: TcpStream, provider: Provider, state: &str) -> Result<Opti
     let get = |k: &str| params.iter().find(|(n, _)| n == k).map(|(_, v)| v.as_str());
     let service = provider.label();
 
+    if get("state") != Some(state) {
+        respond(
+            &mut stream,
+            "400 Bad Request",
+            "Sign-in not accepted",
+            "This sign-in response doesn't match the one Filewinch started, so it was ignored. \
+             If you're signing in, finish in the browser window Filewinch opened.",
+        );
+        return Ok(None);
+    }
     if let Some(err) = get("error") {
         let (title, msg) = if err == "access_denied" {
             (
@@ -162,22 +175,6 @@ fn handle(mut stream: TcpStream, provider: Provider, state: &str) -> Result<Opti
             &format!("{msg} You can close this tab."),
         );
         return Err(Error::new(ErrorKind::Auth, msg).with_detail(format!("error={err}")));
-    }
-    if get("state") != Some(state) {
-        respond(
-            &mut stream,
-            "400 Bad Request",
-            "Sign-in not accepted",
-            "This sign-in response doesn't match the one Filewinch started. \
-             Close this tab and sign in again from Filewinch.",
-        );
-        return Err(Error::new(
-            ErrorKind::Auth,
-            format!(
-                "The {service} sign-in response didn't match the request Filewinch made, \
-                 so it was rejected. Try again."
-            ),
-        ));
     }
     let Some(code) = get("code").filter(|c| !c.is_empty()) else {
         respond(

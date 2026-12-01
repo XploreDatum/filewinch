@@ -248,16 +248,29 @@ fn stream(ctx: &JobCtx, src: &Entry, target: &RPath, offset: u64, counted: &mut 
 }
 
 /// Copies mtime and permission bits where the destination supports them. Best effort: a file
-/// that arrived intact isn't failed over metadata.
+/// that arrived intact isn't failed over metadata. A file downloaded to this computer from
+/// anywhere else keeps only the server's read and execute bits and the owner's write bit
+/// ([`downloaded_mode`]) and is marked as downloaded.
 fn set_metadata(ctx: &JobCtx, src: &Entry, target: &RPath) {
     let dst = ctx.job.dst.as_deref().expect("transfer has a destination");
     let caps = dst.caps();
+    let downloaded = dst.is_local_disk() && !ctx.src().is_local_disk();
     if caps.set_mtime
         && let Some(m) = src.modified {
             let _ = ctx.retrying(|| dst.set_mtime(target, m));
         }
     if caps.permissions && ctx.src().caps().permissions
         && let Some(mode) = src.mode {
-            let _ = ctx.retrying(|| dst.set_mode(target, mode & 0o7777));
+            let mode = if downloaded { downloaded_mode(mode) } else { mode & 0o7777 };
+            let _ = ctx.retrying(|| dst.set_mode(target, mode));
         }
+    if downloaded {
+        let _ = dst.mark_downloaded(target);
+    }
+}
+
+/// The permission bits a server's file gets on this computer: never setuid, setgid or sticky,
+/// and never writable by the group or others.
+fn downloaded_mode(mode: u32) -> u32 {
+    mode & 0o777 & !0o022
 }

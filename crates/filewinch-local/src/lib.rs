@@ -111,6 +111,31 @@ pub fn rpath(p: &Path) -> RPath {
     }
 }
 
+/// Makes a copy of a server's file that Filewinch keeps in its cache (to open, drag out or
+/// preview) private and never executable: `path`, or every file inside it, gets mode 0600.
+/// Folders keep their permissions and links aren't followed. Nothing to change on Windows,
+/// which has no execute bits (downloads carry the `Zone.Identifier` mark instead).
+pub fn make_private(path: &Path) -> std::io::Result<()> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mut stack = vec![path.to_path_buf()];
+        while let Some(p) = stack.pop() {
+            let md = fs::symlink_metadata(&p)?;
+            if md.is_dir() {
+                for item in fs::read_dir(&p)? {
+                    stack.push(item?.path());
+                }
+            } else if md.is_file() {
+                fs::set_permissions(&p, fs::Permissions::from_mode(0o600))?;
+            }
+        }
+    }
+    #[cfg(not(unix))]
+    let _ = path;
+    Ok(())
+}
+
 /// The disk path for `p`, or a clear error when it names no place on disk (Windows only).
 fn disk(p: &RPath) -> Result<PathBuf> {
     if !cfg!(windows) {
@@ -313,6 +338,26 @@ impl Remote for LocalRemote {
         #[cfg(unix)]
         let f = fs::File::open(&p).map_err(|e| io_error(e, "open", &p))?;
         f.set_modified(mtime).map_err(|e| io_error(e, "set the modification date of", &p))
+    }
+
+    fn is_local_disk(&self) -> bool {
+        true
+    }
+
+    /// Windows: a `Zone.Identifier` stream. macOS quarantines what Filewinch writes through
+    /// its Info.plist (`LSFileQuarantineEnabled`); Linux has no equivalent.
+    fn mark_downloaded(&self, path: &RPath) -> Result<()> {
+        self.open()?;
+        #[cfg(windows)]
+        {
+            let p = disk(path)?;
+            sys::mark_downloaded(&p).map_err(|e| io_error(e, "mark as downloaded", &p))
+        }
+        #[cfg(unix)]
+        {
+            let _ = path;
+            Ok(())
+        }
     }
 
     fn close(&self) {

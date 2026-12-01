@@ -565,12 +565,16 @@ impl Remote for Faulty {
 /// A minimal local-disk remote rooted at a folder (RPath "/" = `root`).
 pub struct Disk {
     pub root: PathBuf,
+    /// Answers [`Remote::is_local_disk`] (off by default).
+    pub local_disk: bool,
+    /// The files [`Remote::mark_downloaded`] was called for.
+    pub marked: Mutex<Vec<RPath>>,
 }
 
 impl Disk {
     pub fn new(root: &Path) -> Disk {
         std::fs::create_dir_all(root).unwrap();
-        Disk { root: root.to_path_buf() }
+        Disk { root: root.to_path_buf(), local_disk: false, marked: Mutex::new(Vec::new()) }
     }
     fn p(&self, r: &RPath) -> PathBuf {
         self.root.join(r.as_str().trim_start_matches('/'))
@@ -678,6 +682,13 @@ impl Remote for Disk {
     fn set_mtime(&self, path: &RPath, t: SystemTime) -> Result<()> {
         let f = std::fs::File::options().write(true).open(self.p(path))?;
         Ok(f.set_modified(t)?)
+    }
+    fn is_local_disk(&self) -> bool {
+        self.local_disk
+    }
+    fn mark_downloaded(&self, path: &RPath) -> Result<()> {
+        self.marked.lock().unwrap().push(path.clone());
+        Ok(())
     }
 }
 

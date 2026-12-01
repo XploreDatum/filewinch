@@ -175,7 +175,15 @@ pub(crate) fn scan_transfer(
         };
         ctx.items.set(&sd, crate::items::ItemState::Done, None);
         for c in children {
-            let target = td.join(&c.name);
+            // The server chose the name: one that isn't a single component (`..`, `a/b`)
+            // fails here instead of writing outside the destination folder.
+            let target = match td.child(&c.name) {
+                Ok(t) => t,
+                Err(err) => {
+                    ctx.fail(tally, &c.path, err);
+                    continue;
+                }
+            };
             let keep = kept || (copy_deletes && c.shared.is_some());
             if keep && !kept {
                 ctx.fail(tally, &c.path, kept_shared(&c));

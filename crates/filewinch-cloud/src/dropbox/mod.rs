@@ -317,7 +317,7 @@ impl Remote for Dropbox {
                 let Some(name) = m["name"].as_str() else {
                     continue;
                 };
-                if m[".tag"] == "deleted" || name.is_empty() {
+                if m[".tag"] == "deleted" || !RPath::is_component(name) {
                     continue;
                 }
                 out.push(self.entry_for(dir.join(name), m)?);

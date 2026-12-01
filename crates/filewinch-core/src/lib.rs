@@ -227,6 +227,21 @@ pub trait Remote: Send + Sync {
         Err(Error::unsupported("modification time"))
     }
 
+    /// True only for this computer's own disk. A file the engine brings here from any other
+    /// remote is untrusted: it gets no setuid, setgid or sticky bit and no group or other
+    /// write from the server's permissions, and is marked as downloaded
+    /// ([`Remote::mark_downloaded`]).
+    fn is_local_disk(&self) -> bool {
+        false
+    }
+
+    /// Marks `path`, a file that just arrived from another remote, as downloaded from the
+    /// internet, so the OS warns before running it (Windows: a `Zone.Identifier` stream).
+    /// Best effort. Default: nothing.
+    fn mark_downloaded(&self, _path: &RPath) -> Result<()> {
+        Ok(())
+    }
+
     /// Closes connections. Called when the user disconnects; calls after it fail with `Closed`.
     fn close(&self) {}
 }

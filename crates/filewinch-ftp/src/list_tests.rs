@@ -100,3 +100,41 @@ fn dos_list() {
     let e = parse_list_line(&dir(), "07-04-99  23:59                 10 legacy.txt", now).unwrap();
     assert_eq!(e.modified, Some(t(1999, 7, 4, 23, 59, 0)));
 }
+
+/// A LIST name the server chose must be one path component: lines naming `..`, a path with a
+/// slash or a NUL are skipped, so no listed item can point outside the listed folder.
+#[test]
+fn list_lines_with_unsafe_names_are_skipped() {
+    let now = t(2024, 6, 15, 12, 0, 0);
+    for name in ["../x", "a/b", "/etc/x", "..", ".", "a/../../b", "bad\0name", "../"] {
+        let unix = format!("-rw-r--r-- 1 u g 5 Mar 3 14:05 {name}");
+        assert!(parse_list_line(&dir(), &unix, now).is_none(), "unix file {name:?}");
+        let unix_dir = format!("drwxr-xr-x 2 u g 4096 Jan 1 2020 {name}");
+        assert!(parse_list_line(&dir(), &unix_dir, now).is_none(), "unix folder {name:?}");
+        let link = format!("lrwxrwxrwx 1 u g 11 Feb 29 01:02 {name} -> /etc/passwd");
+        assert!(parse_list_line(&dir(), &link, now).is_none(), "unix link {name:?}");
+        let dos = format!("01-15-20  03:04PM                5 {name}");
+        assert!(parse_list_line(&dir(), &dos, now).is_none(), "dos file {name:?}");
+        let dos_dir = format!("01-15-20  03:04PM       <DIR>          {name}");
+        assert!(parse_list_line(&dir(), &dos_dir, now).is_none(), "dos folder {name:?}");
+    }
+    // A link's target may hold slashes; only the name part is checked.
+    let e = parse_list_line(&dir(), "lrwxrwxrwx 1 u g 11 Feb 29 01:02 up -> ../../etc", now).unwrap();
+    assert_eq!((e.name.as_str(), e.path.as_str()), ("up", "/pub/up"));
+    assert_eq!(e.link_target.as_deref(), Some("../../etc"));
+    // Dots inside a name are fine, and the name always matches the path's last part.
+    for line in ["-rw-r--r-- 1 u g 5 Mar 3 14:05 ..hidden", "01-15-20  03:04PM                5 ..hidden"] {
+        let e = parse_list_line(&dir(), line, now).unwrap();
+        assert_eq!((e.name.as_str(), e.path.as_str()), ("..hidden", "/pub/..hidden"));
+    }
+}
+
+#[test]
+fn mlsd_names_never_leave_the_folder() {
+    for line in ["type=file;size=1; ..", "type=dir; x/..", "type=file;size=1; bad\0name", "type=file;size=1; "] {
+        assert!(parse_mlsd_line(&dir(), line).is_none(), "{line:?}");
+    }
+    // A path-like name keeps only its last part (some servers send full paths).
+    let e = parse_mlsd_line(&dir(), "type=file;size=1; /etc/passwd").unwrap();
+    assert_eq!((e.name.as_str(), e.path.as_str()), ("passwd", "/pub/passwd"));
+}

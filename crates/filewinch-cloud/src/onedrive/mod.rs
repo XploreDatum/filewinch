@@ -258,7 +258,7 @@ impl Inner {
                 } else {
                     node_from_item(v, parent.as_ref().and_then(|p| p.drive.as_deref()))
                 };
-                let Some(mut node) = node.filter(|n| !n.name.is_empty() && !n.name.contains('/'))
+                let Some(mut node) = node.filter(|n| RPath::is_component(&n.name))
                 else {
                     continue;
                 };

@@ -6,7 +6,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, SystemTime};
 
-use filewinch_core::{Error, ErrorKind, RPath, Remote};
+use filewinch_core::{Caps, Entry, Error, ErrorKind, RPath, Remote, WriteSink};
 
 use crate::hub::Inbox;
 use crate::pane::Source;
@@ -64,6 +64,68 @@ impl Drop for Edit {
 /// system temp folder if there's no home folder at all).
 pub fn cache_dir(what: &str) -> PathBuf {
     filewinch_os::dirs::Dirs::current().map_or_else(|| std::env::temp_dir().join(filewinch_os::APP_ID), |d| d.cache).join(what)
+}
+
+/// Where `<dir>/<remote path>` is on disk. Each part of the server's path is mapped the way the
+/// local backend maps a download's name, so on Windows a name such as `a\b` or `C:` stays one
+/// name inside `dir`.
+pub fn cache_path(dir: &Path, remote: &RPath) -> PathBuf {
+    filewinch_local::local_path(&filewinch_local::rpath(dir).join(remote.as_str().trim_start_matches('/')))
+}
+
+/// A name for this launch of Filewinch, random and the same for its whole run. Cache copies
+/// kept under it (drag-out staging, previews) are never mistaken for copies an earlier launch
+/// made, whose session numbers restart at 1 and may belong to another server.
+pub fn launch_id() -> &'static str {
+    static ID: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    ID.get_or_init(|| {
+        use std::hash::{BuildHasher, Hasher};
+        // A fresh RandomState is keyed from the OS random number generator.
+        let mut h = std::collections::hash_map::RandomState::new().build_hasher();
+        h.write_u32(std::process::id());
+        format!("{:016x}", h.finish())
+    })
+}
+
+/// This computer's disk as the source of an edit's upload, reporting no permissions: the
+/// cached copy is private (0600), and a save replaces the file's contents on the server while
+/// leaving its permissions there as they were.
+struct SavedCopy(Arc<dyn Remote>);
+
+impl Remote for SavedCopy {
+    fn caps(&self) -> Caps {
+        Caps { permissions: false, ..self.0.caps() }
+    }
+    fn home(&self) -> filewinch_core::Result<RPath> {
+        self.0.home()
+    }
+    fn list(&self, dir: &RPath) -> filewinch_core::Result<Vec<Entry>> {
+        self.0.list(dir)
+    }
+    fn stat(&self, path: &RPath) -> filewinch_core::Result<Entry> {
+        self.0.stat(path)
+    }
+    fn read(&self, path: &RPath, offset: u64) -> filewinch_core::Result<Box<dyn std::io::Read + Send>> {
+        self.0.read(path, offset)
+    }
+    fn write(&self, path: &RPath, offset: u64, size: Option<u64>) -> filewinch_core::Result<Box<dyn WriteSink>> {
+        self.0.write(path, offset, size)
+    }
+    fn mkdir(&self, path: &RPath) -> filewinch_core::Result<()> {
+        self.0.mkdir(path)
+    }
+    fn rename(&self, from: &RPath, to: &RPath) -> filewinch_core::Result<()> {
+        self.0.rename(from, to)
+    }
+    fn remove_file(&self, path: &RPath) -> filewinch_core::Result<()> {
+        self.0.remove_file(path)
+    }
+    fn remove_dir(&self, path: &RPath) -> filewinch_core::Result<()> {
+        self.0.remove_dir(path)
+    }
+    fn is_local_disk(&self) -> bool {
+        self.0.is_local_disk()
+    }
 }
 
 /// Opens `file` in its default app, or in `editor` (the external-editor setting: an app name
@@ -154,7 +216,16 @@ impl Ui {
         let (file, watch_it, stop) = (e.local.clone(), e.watch, e.stop.clone());
         let editor = if watch_it { editor } else { None };
         let opened = file.clone();
-        self.run(move || open_with(&opened, editor.as_deref()), move |ui, res| match res {
+        // The server's permissions never reach the opened copy: a copy that stayed executable
+        // would run as a program when opened.
+        let open = move || -> filewinch_core::Result<()> {
+            filewinch_local::make_private(&opened).map_err(|e| {
+                let name = opened.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
+                Error::new(ErrorKind::Other, format!("Couldn't open “{name}”: its copy in the cache couldn't be made private.")).with_detail(e)
+            })?;
+            open_with(&opened, editor.as_deref())
+        };
+        self.run(open, move |ui, res| match res {
             Ok(()) if watch_it => watch(file, id, inbox, stop),
             Ok(()) => {}
             Err(err) => {
@@ -184,7 +255,7 @@ impl Ui {
         let session = e.session;
         let job = Job {
             op: Op::Copy,
-            src: Source::local().remote,
+            src: Arc::new(SavedCopy(Source::local().remote)),
             src_paths: vec![filewinch_local::rpath(&local)],
             dst: Some(remote),
             dst_dir: Some(dir.clone()),

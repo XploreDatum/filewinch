@@ -134,9 +134,11 @@ pub fn as_text(bytes: &[u8], file_len: Option<u64>) -> Fetched {
     Fetched::Text { text: text.to_owned(), truncated }
 }
 
-/// Where a remote image's preview copy lives: `<cache>/preview/<session>/<path>`.
+/// Where a remote image's preview copy lives: `<cache>/preview/<launch>/<session>/<path>`, so a
+/// copy an earlier launch kept for the same session number (maybe another server) isn't reused.
 pub fn cache_file(session: u64, path: &RPath) -> PathBuf {
-    crate::edit_watch::cache_dir("preview").join(session.to_string()).join(path.as_str().trim_start_matches('/'))
+    let dir = crate::edit_watch::cache_dir("preview").join(crate::edit_watch::launch_id()).join(session.to_string());
+    crate::edit_watch::cache_path(&dir, path)
 }
 
 /// Fetches `e`'s preview. Text reads the first 64 KB. An image reads the whole file (refused
@@ -194,6 +196,7 @@ fn store(file: &std::path::Path, bytes: &[u8]) -> std::io::Result<()> {
     std::fs::create_dir_all(dir)?;
     let part = dir.join(format!(".{}.filewinch-preview", file.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned())));
     std::fs::write(&part, bytes)?;
+    filewinch_local::make_private(&part)?;
     std::fs::rename(&part, file)
 }
 

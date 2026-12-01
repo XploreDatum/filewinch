@@ -239,6 +239,44 @@ fn sets_mode_and_reports_owner() {
     assert_eq!(r.set_mode(&s.r("missing"), 0o600).unwrap_err().kind, ErrorKind::NotFound);
 }
 
+#[cfg(unix)]
+#[test]
+fn user_chmod_keeps_special_bits() {
+    // The server-permission rules are the engine's; a mode the person sets is applied as given.
+    let s = Scratch::new("chmod-special");
+    let r = LocalRemote::new();
+    write_all(&r, &s.r("f"), b"x");
+    r.set_mode(&s.r("f"), 0o4775).unwrap();
+    assert_eq!(r.stat(&s.r("f")).unwrap().mode, Some(0o4775));
+    assert!(r.is_local_disk());
+}
+
+#[cfg(unix)]
+#[test]
+fn private_copies_are_owner_only_and_never_executable() {
+    let s = Scratch::new("private");
+    let mode = |p: &str| fs::symlink_metadata(s.0.join(p)).unwrap().permissions().mode() & 0o7777;
+    // An open-in-app copy of a server's 0755 script.
+    fs::write(s.0.join("README"), b"#!/bin/sh\n").unwrap();
+    fs::set_permissions(s.0.join("README"), fs::Permissions::from_mode(0o755)).unwrap();
+    make_private(&s.0.join("README")).unwrap();
+    assert_eq!(mode("README"), 0o600);
+    // A dragged-out folder: every file inside; folders and links keep theirs.
+    fs::create_dir_all(s.0.join("dir/sub")).unwrap();
+    for (f, m) in [("dir/run.sh", 0o777), ("dir/sub/a.txt", 0o644)] {
+        fs::write(s.0.join(f), b"x").unwrap();
+        fs::set_permissions(s.0.join(f), fs::Permissions::from_mode(m)).unwrap();
+    }
+    fs::set_permissions(s.0.join("dir/sub"), fs::Permissions::from_mode(0o755)).unwrap();
+    std::os::unix::fs::symlink("/bin/sh", s.0.join("dir/link")).unwrap();
+    make_private(&s.0.join("dir")).unwrap();
+    assert_eq!((mode("dir/run.sh"), mode("dir/sub/a.txt")), (0o600, 0o600));
+    assert_eq!(mode("dir/sub"), 0o755);
+    assert!(fs::symlink_metadata(s.0.join("dir/link")).unwrap().file_type().is_symlink());
+    assert_eq!(fs::metadata("/bin/sh").unwrap().permissions().mode() & 0o111, 0o111, "the link's target is untouched");
+    assert_eq!(make_private(&s.0.join("missing")).unwrap_err().kind(), std::io::ErrorKind::NotFound);
+}
+
 #[test]
 fn new_files_and_folders_report_created_once() {
     let s = Scratch::new("created");

@@ -21,8 +21,8 @@ use support::{Mock, Reply, parse_pairs};
 enum Browser {
     /// Approve: redirect back with `code` and the real state.
     Approve,
-    /// Redirect back with this state instead of the real one.
-    WrongState(&'static str),
+    /// Send these forged callbacks (no state or a wrong one) first, then approve when `approve`.
+    Forged(&'static [&'static str], bool),
     /// Redirect back with `error=…`.
     Deny(&'static str),
     /// Hit `/favicon.ico` first, then approve.
@@ -35,6 +35,8 @@ enum Browser {
 struct Seen {
     authorize: Option<HashMap<String, String>>,
     page: Option<(u16, String)>,
+    /// What each forged callback got back.
+    forged: Vec<(u16, String)>,
 }
 
 fn http_get(url: &str) -> (u16, String) {
@@ -63,7 +65,15 @@ fn browser(mode: Browser, seen: Arc<Mutex<Seen>>) -> filewinch_cloud::oauth::Ope
             let back = |query: String| http_get(&format!("{redirect}?{query}"));
             let page = match mode {
                 Browser::Approve => back(format!("code=the-code&state={}", q["state"])),
-                Browser::WrongState(s) => back(format!("code=the-code&state={s}")),
+                Browser::Forged(queries, approve) => {
+                    let mut last = None;
+                    for query in queries {
+                        let got = back(query.to_string());
+                        seen.lock().unwrap().forged.push(got.clone());
+                        last = Some(got);
+                    }
+                    if approve { back(format!("code=the-code&state={}", q["state"])) } else { last.unwrap() }
+                }
                 Browser::Deny(e) => back(format!(
                     "error={e}&error_description=The+user+said+no&state={}",
                     q["state"]
@@ -300,21 +310,51 @@ fn box_label_and_secret() {
     assert_eq!(r.unwrap().account_label, "bo@example.com");
 }
 
+/// Callbacks any web page could send the browser to: a code or an error with a wrong or
+/// missing `state`.
+const FORGED: &[&str] = &[
+    "code=forged-code&state=forged",
+    "code=forged-code",
+    "error=access_denied&state=forged",
+    "error=server_error&error_description=Call+the+number+on+screen",
+];
+
 #[test]
-fn wrong_state_is_rejected_without_exchanging_the_code() {
+fn forged_callbacks_are_ignored_and_the_real_one_signs_in() {
     let (r, seen, mock) = run(
         Provider::GoogleDrive,
-        Browser::WrongState("forged"),
+        Browser::Forged(FORGED, true),
         LONG,
+        Some("rt"),
+        CancelToken::new(),
+    );
+    assert_eq!(r.unwrap().refresh_token, "rt");
+    let seen = seen.lock().unwrap();
+    assert_eq!(seen.forged.len(), FORGED.len());
+    for (status, page) in &seen.forged {
+        assert_eq!(*status, 400);
+        assert!(page.contains("ignored"), "{page}");
+        assert!(!page.contains("Call the number"), "{page}");
+    }
+    assert_eq!(seen.page.as_ref().unwrap().0, 200);
+    // Only the real code was exchanged (the mock refuses any other).
+    assert_eq!(mock.count("POST", "/oauth/token"), 1);
+}
+
+#[test]
+fn forged_callbacks_alone_never_end_the_sign_in() {
+    let (r, seen, mock) = run(
+        Provider::Dropbox,
+        Browser::Forged(FORGED, false),
+        Duration::from_secs(2),
         Some("rt"),
         CancelToken::new(),
     );
     let e = r.unwrap_err();
     assert_eq!(e.kind, ErrorKind::Auth);
-    assert!(e.message.contains("didn't match"), "{e}");
-    let (status, page) = seen.lock().unwrap().page.clone().unwrap();
-    assert_eq!(status, 400);
-    assert!(page.contains("match"));
+    assert!(e.message.contains("timed out"), "{e}");
+    assert!(!format!("{e:?}").contains("Call the number"), "{e:?}");
+    assert_eq!(seen.lock().unwrap().forged.len(), FORGED.len());
     assert_eq!(mock.count("POST", "/oauth/token"), 0);
 }
 

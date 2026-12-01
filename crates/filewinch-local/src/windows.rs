@@ -1,5 +1,6 @@
 //! Windows: a rename that never replaces an existing item (`MoveFileExW` without
-//! `MOVEFILE_REPLACE_EXISTING`), the drive list, and the hidden and read-only attributes.
+//! `MOVEFILE_REPLACE_EXISTING`), the drive list, the hidden and read-only attributes, and the
+//! `Zone.Identifier` mark on downloaded files.
 //! Windows has no Unix mode bits, owners or groups, so entries carry none.
 
 use std::fs;
@@ -115,6 +116,15 @@ fn set_attribute(p: &Path, bit: u32, on: bool) {
             SetFileAttributesW(w.as_ptr(), next);
         }
     }
+}
+
+/// Marks a downloaded file as coming from the internet (zone 3) with a `Zone.Identifier`
+/// alternate data stream, as browsers do, so Windows warns before running it. Volumes without
+/// alternate streams (FAT, some network shares) refuse it.
+pub fn mark_downloaded(p: &Path) -> io::Result<()> {
+    let mut stream = p.as_os_str().to_owned();
+    stream.push(":Zone.Identifier");
+    fs::write(Path::new(&stream), "[ZoneTransfer]\r\nZoneId=3\r\n")
 }
 
 /// Opens a file or folder for changing its dates. `File::open` is read-only on Windows and
