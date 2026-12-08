@@ -8,6 +8,7 @@ reads the draft and publishes it.
 |---|---|---|
 | macOS 13+ (universal) | `scripts/release-mac.sh` on a Mac | `Filewinch-<v>-macos-universal.dmg` |
 | Windows x64 | `.github/workflows/release.yml` (`scripts/package-windows.ps1`) | `Filewinch-<v>-windows-x64.msi`, `.zip` |
+| Microsoft Store (Windows x64) | `.github/workflows/release.yml` (`scripts/package-msix.ps1`), when [set up](#microsoft-store-optional) | `Filewinch-<v>-windows-x64.msix`: unsigned, a workflow artifact for Partner Center, never on the release |
 | Linux x86_64, aarch64 | `.github/workflows/release.yml` (`scripts/package-linux.sh`) | `Filewinch-<v>-<arch>.AppImage`, `filewinch-<v>-linux-<arch>.tar.gz` |
 | All | release workflow, then `release-mac.sh --upload` | `SHA256SUMS` (+ `SHA256SUMS.minisig` when minisign is set up) |
 
@@ -29,6 +30,8 @@ reads the draft and publishes it.
    staples the app and the disk image, checks them with `codesign` and `spctl`, attaches the
    `.dmg` to the draft and adds its line to `SHA256SUMS`.
 6. Open the draft on GitHub, read the notes, and publish it.
+7. If the Store MSIX is set up, download the run's `store-msix-windows-x64-<v>` artifact and
+   submit it in Partner Center ([Microsoft Store](#microsoft-store-optional)).
 
 `scripts/release-mac.sh 0.9.0 --no-notarize --allow-dirty` is a dry run: it builds, signs and
 verifies but doesn't notarize or upload.
@@ -94,6 +97,49 @@ The app registration needs the "Trusted Signing Certificate Profile Signer" role
 account. With all six set, the workflow signs `Filewinch.exe` (before it's zipped and packed
 into the MSI) and the MSI, and checks both signatures. With only some set, the run fails
 instead of shipping unsigned by accident.
+
+### Microsoft Store (optional)
+
+The Store build is an MSIX package that the release workflow packs, unsigned, from the same
+`Filewinch.exe` as the zip and the MSI (signed, when Windows code signing is set up). Partner
+Center signs it on submission, so the workflow never signs the `.msix`, even with Azure signing
+configured. Inside the package Windows gives Filewinch the package's AppUserModelID, so the app
+doesn't set its own there (`filewinch_os::is_packaged`).
+
+Reserve the name and create the app in Partner Center (an **MSIX or PWA app** product, under the
+company account), then copy its identity from **Product management > Product identity** into
+these GitHub repo variables (Settings > Secrets and variables > Actions > Variables):
+
+| Kind | Name | Value (Product identity field) |
+|---|---|---|
+| Variable | `MSIX_IDENTITY_NAME` | Package/Identity/Name, e.g. `12345XploreDatum.Filewinch` |
+| Variable | `MSIX_PUBLISHER` | Package/Identity/Publisher, the whole `CN=...` string |
+| Variable | `MSIX_PUBLISHER_DISPLAY_NAME` | Package/Properties/PublisherDisplayName |
+
+With none set the workflow skips the MSIX (with a notice); with only some set, or a publisher
+that doesn't start with `CN=`, the run fails. With all three, the Windows job fills in
+`packaging/windows/msix/AppxManifest.xml.in`, stages the exe, `filewinch.ico`, `LICENSE`,
+`README.md` and `packaging/windows/msix/Assets/`, indexes the logo variants into `resources.pri`
+with MakePri and packs `Filewinch-<v>-windows-x64.msix` with MakeAppx (both from the newest
+Windows SDK on the runner). The package version is the release version with a fourth part of 0,
+which the Store reserves. Download it from the run's `store-msix-windows-x64-<v>` artifact and
+upload it under the product's submission (Packages). `scripts/package-msix.sh` packs the same
+MSIX on a Mac or Linux from the release zip.
+
+Submission notes:
+
+- **Restricted capability.** Partner Center asks why the package declares `runFullTrust`:
+  Filewinch is a desktop (Win32) app; it opens network connections to the servers people add,
+  runs their chosen external editor, and reads and writes files anywhere they choose, which the
+  AppContainer sandbox doesn't allow. Don't add `unvirtualizedResources`: the Store refused it
+  (certification, 8 Dec 2026). The package keeps AppData virtualization on and puts the cache
+  that other apps open (edit-in-place copies, drag-out staging) in its own
+  `%LOCALAPPDATA%\Packages\<family name>\LocalCache\Filewinch`, a real folder
+  (`filewinch_os::dirs`).
+- **The licence.** The listing must disclose that Filewinch offers an optional one-time US$14
+  licence, sold through Polar, that removes the banner (Store policy 10.8.4), and the
+  submission's **third-party purchase API** option must be ticked (policy 10.8.2), because the
+  purchase doesn't use the Microsoft Store's commerce system.
 
 ### minisign signature on SHA256SUMS (optional)
 

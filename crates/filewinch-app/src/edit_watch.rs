@@ -60,7 +60,8 @@ impl Drop for Edit {
 }
 
 /// `<what>` in Filewinch's cache folder: `~/Library/Caches/app.xpdt.filewinch` on macOS,
-/// `%LOCALAPPDATA%\Filewinch\Cache` on Windows, `$XDG_CACHE_HOME/filewinch` on Linux (the
+/// `%LOCALAPPDATA%\Filewinch\Cache` on Windows (the package's `LocalCache\Filewinch` in the Store
+/// build), `$XDG_CACHE_HOME/filewinch` on Linux (the
 /// system temp folder if there's no home folder at all).
 pub fn cache_dir(what: &str) -> PathBuf {
     filewinch_os::dirs::Dirs::current().map_or_else(|| std::env::temp_dir().join(filewinch_os::APP_ID), |d| d.cache).join(what)

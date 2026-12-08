@@ -10,6 +10,10 @@
 #     Some but not all set: the run fails rather than silently shipping unsigned.
 #   SHA256SUMS signature (minisign): secret MINISIGN_SECRET_KEY (the key file's contents),
 #     secret MINISIGN_PASSWORD (empty for a key made with -W) and variable MINISIGN_PUBLIC_KEY.
+#   Microsoft Store MSIX: variables MSIX_IDENTITY_NAME, MSIX_PUBLISHER and
+#     MSIX_PUBLISHER_DISPLAY_NAME (Partner Center > Product identity). None set: no MSIX. Some but
+#     not all set: the run fails. The MSIX is unsigned (the Store signs it) and is a workflow
+#     artifact for Partner Center, never a release file.
 name: Release
 
 on:
@@ -75,6 +79,9 @@ jobs:
       SIGN_ENDPOINT: ${{ vars.AZURE_SIGNING_ENDPOINT }}
       SIGN_ACCOUNT: ${{ vars.AZURE_SIGNING_ACCOUNT }}
       SIGN_PROFILE: ${{ vars.AZURE_SIGNING_PROFILE }}
+      MSIX_IDENTITY_NAME: ${{ vars.MSIX_IDENTITY_NAME }}
+      MSIX_PUBLISHER: ${{ vars.MSIX_PUBLISHER }}
+      MSIX_PUBLISHER_DISPLAY_NAME: ${{ vars.MSIX_PUBLISHER_DISPLAY_NAME }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -100,6 +107,29 @@ jobs:
             echo "enabled=true" >> "$GITHUB_OUTPUT"
           else
             echo "::error::Windows signing is half configured; missing: ${missing[*]}"
+            exit 1
+          fi
+
+      - id: msix
+        name: is the Store MSIX configured?
+        shell: bash
+        run: |
+          set=0; missing=()
+          for pair in "MSIX_IDENTITY_NAME:$MSIX_IDENTITY_NAME" "MSIX_PUBLISHER:$MSIX_PUBLISHER" "MSIX_PUBLISHER_DISPLAY_NAME:$MSIX_PUBLISHER_DISPLAY_NAME"; do
+            if [ -n "${pair#*:}" ]; then set=$((set+1)); else missing+=("variable ${pair%%:*}"); fi
+          done
+          if [ $set = 0 ]; then
+            echo "::notice::The Store MSIX isn't configured (variables MSIX_IDENTITY_NAME, MSIX_PUBLISHER, MSIX_PUBLISHER_DISPLAY_NAME): skipping it."
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          elif [ $set = 3 ]; then
+            case "$MSIX_PUBLISHER" in
+              CN=*) ;;
+              *) echo "::error::variable MSIX_PUBLISHER must start with 'CN=' (copy it from Partner Center > Product identity)"; exit 1 ;;
+            esac
+            echo "Store MSIX configured: packing an unsigned MSIX for Partner Center."
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::error::The Store MSIX is half configured; missing: ${missing[*]}"
             exit 1
           fi
 
@@ -166,6 +196,12 @@ jobs:
           description: Filewinch installer
           description-url: https://github.com/${{ github.repository }}
 
+      # After the MSI is signed, in its own folder: never signed here, even with Azure signing
+      # configured (Partner Center signs Store packages). Filewinch.exe inside is the signed one.
+      - name: package the Store MSIX (unsigned)
+        if: steps.msix.outputs.enabled == 'true'
+        run: powershell -ExecutionPolicy Bypass -File scripts\package-msix.ps1
+
       - name: check the files
         shell: pwsh
         env:
@@ -201,6 +237,16 @@ jobs:
           path: dist/windows/symbols/
           if-no-files-found: error
           retention-days: 90
+
+      # For Partner Center only: a workflow artifact, never on the release (its name doesn't
+      # match the release job's release-* pattern).
+      - name: upload the Store MSIX
+        if: steps.msix.outputs.enabled == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: store-msix-windows-x64-${{ needs.meta.outputs.version }}
+          path: dist/windows/msix/Filewinch-${{ needs.meta.outputs.version }}-windows-x64.msix
+          if-no-files-found: error
 
   linux:
     name: Linux ${{ matrix.arch }}

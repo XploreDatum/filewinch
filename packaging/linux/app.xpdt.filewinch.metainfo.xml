@@ -52,6 +52,12 @@
   <url type="bugtracker">https://github.com/XploreDatum/filewinch/issues</url>
   <!-- Newest first; add one per release (CHANGELOG.md has the details). -->
   <releases>
+    <release version="0.9.1" date="2026-12-08" type="stable">
+      <url type="details">https://github.com/XploreDatum/filewinch/releases/tag/v0.9.1</url>
+      <description>
+        <p>A Microsoft Store package for Windows.</p>
+      </description>
+    </release>
     <release version="0.9.0" date="2026-11-20" type="stable">
       <url type="details">https://github.com/XploreDatum/filewinch/releases/tag/v0.9.0</url>
       <description>

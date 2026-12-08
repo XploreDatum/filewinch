@@ -1453,7 +1453,7 @@ checksum = "64cd1e32ddd350061ae6edb1b082d7c54915b5c672c389143b9a63403a109f24"
 
 [[package]]
 name = "filewinch-app"
-version = "0.9.0"
+version = "0.9.1"
 dependencies = [
  "embed-resource",
  "filewinch-azure",
@@ -1481,7 +1481,7 @@ dependencies = [
 
 [[package]]
 name = "filewinch-azure"
-version = "0.9.0"
+version = "0.9.1"
 dependencies = [
  "base64 0.22.1",
  "filewinch-core",
@@ -1498,7 +1498,7 @@ dependencies = [
 
 [[package]]
 name = "filewinch-cloud"
-version = "0.9.0"
+version = "0.9.1"
 dependencies = [
  "base64 0.22.1",
  "filewinch-core",
@@ -1517,11 +1517,11 @@ dependencies = [
 
 [[package]]
 name = "filewinch-core"
-version = "0.9.0"
+version = "0.9.1"
 
 [[package]]
 name = "filewinch-engine"
-version = "0.9.0"
+version = "0.9.1"
 dependencies = [
  "filewinch-core",
  "globset",
@@ -1532,7 +1532,7 @@ dependencies = [
 
 [[package]]
 name = "filewinch-ftp"
-version = "0.9.0"
+version = "0.9.1"
 dependencies = [
  "base64 0.22.1",
  "filewinch-core",
@@ -1548,7 +1548,7 @@ dependencies = [
 
 [[package]]
 name = "filewinch-http"
-version = "0.9.0"
+version = "0.9.1"
 dependencies = [
  "filewinch-core",
  "httpdate",
@@ -1562,7 +1562,7 @@ dependencies = [
 
 [[package]]
 name = "filewinch-license"
-version = "0.9.0"
+version = "0.9.1"
 dependencies = [
  "filewinch-core",
  "filewinch-http",
@@ -1574,7 +1574,7 @@ dependencies = [
 
 [[package]]
 name = "filewinch-local"
-version = "0.9.0"
+version = "0.9.1"
 dependencies = [
  "filewinch-core",
  "filewinch-os",
@@ -1584,7 +1584,7 @@ dependencies = [
 
 [[package]]
 name = "filewinch-os"
-version = "0.9.0"
+version = "0.9.1"
 dependencies = [
  "core-foundation-sys",
  "libc",
@@ -1593,7 +1593,7 @@ dependencies = [
 
 [[package]]
 name = "filewinch-platform-look"
-version = "0.9.0"
+version = "0.9.1"
 dependencies = [
  "async-io",
  "futures-lite",
@@ -1603,7 +1603,7 @@ dependencies = [
 
 [[package]]
 name = "filewinch-s3"
-version = "0.9.0"
+version = "0.9.1"
 dependencies = [
  "base64 0.22.1",
  "filewinch-core",
@@ -1624,7 +1624,7 @@ dependencies = [
 
 [[package]]
 name = "filewinch-sftp"
-version = "0.9.0"
+version = "0.9.1"
 dependencies = [
  "filewinch-core",
  "filewinch-engine",
@@ -1638,7 +1638,7 @@ dependencies = [
 
 [[package]]
 name = "filewinch-store"
-version = "0.9.0"
+version = "0.9.1"
 dependencies = [
  "filewinch-core",
  "filewinch-os",
@@ -1651,7 +1651,7 @@ dependencies = [
 
 [[package]]
 name = "filewinch-swift"
-version = "0.9.0"
+version = "0.9.1"
 dependencies = [
  "filewinch-core",
  "filewinch-http",
@@ -1666,7 +1666,7 @@ dependencies = [
 
 [[package]]
 name = "filewinch-testkit"
-version = "0.9.0"
+version = "0.9.1"
 dependencies = [
  "filewinch-core",
  "filewinch-engine",
@@ -1675,7 +1675,7 @@ dependencies = [
 
 [[package]]
 name = "filewinch-webdav"
-version = "0.9.0"
+version = "0.9.1"
 dependencies = [
  "base64 0.22.1",
  "filewinch-core",

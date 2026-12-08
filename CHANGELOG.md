@@ -4,6 +4,18 @@ All notable changes to Filewinch are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [0.9.1] - 2026-12-08
+
+### Added
+
+- **Microsoft Store package.** The release workflow also packs an MSIX for the Microsoft Store.
+
+### Changed
+
+- **Windows, Store build:** edit-in-place copies and drag-out files are kept in the package's
+  own folder (`%LOCALAPPDATA%\Packages\<package>\LocalCache\Filewinch`), so the editor or app
+  that opens them sees the real file. The MSI and zip builds keep `%LOCALAPPDATA%\Filewinch\Cache`.
+
 ## [0.9.0] - 2026-11-20
 
 The first public release.
@@ -96,4 +108,5 @@ The first public release.
 - **Stricter cloud sign-in.** A sign-in response that doesn't belong to the sign-in Filewinch
   started is ignored instead of ending it, and nothing it says is shown.
 
+[0.9.1]: https://github.com/XploreDatum/filewinch/releases/tag/v0.9.1
 [0.9.0]: https://github.com/XploreDatum/filewinch/releases/tag/v0.9.0

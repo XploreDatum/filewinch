@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Filewinch MSIX manifest template for the Microsoft Store, filled in by scripts/package-msix.sh.
+  Placeholders, each written between two at-signs below (the identity comes from Partner Center >
+  the app > Product identity):
+    IDENTITY_NAME           Package/Identity/Name, e.g. 12345XploreDatum.Filewinch
+    PUBLISHER               Package/Identity/Publisher, the "CN=..." string
+    PUBLISHER_DISPLAY_NAME  Package/Properties/PublisherDisplayName
+    VERSION                 four parts, the last one 0 (the Store reserves it): 0.9.0 -> 0.9.0.0
+
+  The only restricted capability is runFullTrust (a Win32 desktop app). File-system and registry
+  virtualization stay on: the cache that other apps open (edit-in-place copies, drag-out staging)
+  lives in the package's own LocalCache folder, a real path, so no unvirtualizedResources
+  (crates/filewinch-os/src/dirs.rs).
+-->
+<Package
+  xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+  xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+  IgnorableNamespaces="uap rescap">
+
+  <Identity
+    Name="@IDENTITY_NAME@"
+    Publisher="@PUBLISHER@"
+    Version="@VERSION@"
+    ProcessorArchitecture="x64"/>
+
+  <Properties>
+    <DisplayName>Filewinch</DisplayName>
+    <PublisherDisplayName>@PUBLISHER_DISPLAY_NAME@</PublisherDisplayName>
+    <Description>A native file-transfer app: your computer on one side, a server or cloud drive on the other, and a transfer queue that resumes, retries and asks before it overwrites anything.</Description>
+    <Logo>Assets\StoreLogo.png</Logo>
+  </Properties>
+
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.19041.0" MaxVersionTested="10.0.26100.0"/>
+  </Dependencies>
+
+  <Resources>
+    <Resource Language="en-US"/>
+  </Resources>
+
+  <Applications>
+    <Application Id="Filewinch" Executable="Filewinch.exe" EntryPoint="Windows.FullTrustApplication">
+      <uap:VisualElements
+        DisplayName="Filewinch"
+        Description="Browse, transfer and sync files with servers and cloud storage"
+        BackgroundColor="transparent"
+        Square150x150Logo="Assets\Square150x150Logo.png"
+        Square44x44Logo="Assets\Square44x44Logo.png">
+        <uap:DefaultTile Wide310x150Logo="Assets\Wide310x150Logo.png"/>
+      </uap:VisualElements>
+    </Application>
+  </Applications>
+
+  <Capabilities>
+    <rescap:Capability Name="runFullTrust"/>
+  </Capabilities>
+</Package>

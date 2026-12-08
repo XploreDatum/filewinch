@@ -10,6 +10,13 @@
 //! OAuth clients file; the cache holds drag-out staging and edit-in-place copies. The macOS
 //! paths are the ones Filewinch has always used, so nothing moves on upgrade.
 //!
+//! The Microsoft Store build runs from an MSIX package, where Windows redirects writes under
+//! `%LOCALAPPDATA%` to a private per-package copy that other apps can't see. The cache's files
+//! are opened in other apps (an external editor, the default app), so there the cache is the
+//! package's own `%LOCALAPPDATA%\Packages\<family name>\LocalCache\Filewinch`: a real folder any
+//! app can open, never redirected, and removed with the app ([`Dirs::from_env_packaged`]).
+//! Config is only read by Filewinch, so it stays where it is and Windows redirects it.
+//!
 //! Home is `HOME`, or on Windows `USERPROFILE` (then `HOMEDRIVE` + `HOMEPATH`). Windows falls
 //! back to `<home>\AppData\Roaming` / `Local` when `APPDATA` / `LOCALAPPDATA` is unset, and a
 //! relative XDG variable is ignored, as the XDG spec says. [`ROOT_ENV`] moves config and cache
@@ -39,12 +46,29 @@ pub struct Dirs {
 
 impl Dirs {
     /// This OS's folders from the process environment. `None` when no home folder is set.
+    /// In an MSIX package ([`crate::package_family_name`]) the cache is the package's own.
     pub fn current() -> Option<Dirs> {
-        Dirs::from_env(Os::CURRENT, |k| std::env::var_os(k))
+        let var = |k: &str| std::env::var_os(k);
+        match crate::package_family_name() {
+            Some(family) => Dirs::from_env_packaged(Os::CURRENT, var, &family),
+            None => Dirs::from_env(Os::CURRENT, var),
+        }
     }
 
     /// `os`'s folders with the environment looked up through `var`.
     pub fn from_env(os: Os, var: impl Fn(&str) -> Option<OsString>) -> Option<Dirs> {
+        Dirs::resolve(os, var, None)
+    }
+
+    /// Like [`Dirs::from_env`], for a process running from the MSIX package `family` (its
+    /// package family name): on Windows the cache is
+    /// `%LOCALAPPDATA%\Packages\<family>\LocalCache\Filewinch`. [`ROOT_ENV`] still wins, and
+    /// other OSes ignore `family`.
+    pub fn from_env_packaged(os: Os, var: impl Fn(&str) -> Option<OsString>, family: &str) -> Option<Dirs> {
+        Dirs::resolve(os, var, Some(family))
+    }
+
+    fn resolve(os: Os, var: impl Fn(&str) -> Option<OsString>, package: Option<&str>) -> Option<Dirs> {
         let set = |k: &str| var(k).filter(|v| !v.is_empty()).map(PathBuf::from);
         let home = home_from(os, &var)?;
         if let Some(root) = set(ROOT_ENV) {
@@ -58,11 +82,12 @@ impl Dirs {
             },
             Os::Windows => {
                 let app_data = |k: &str, leaf: &str| set(k).unwrap_or_else(|| home.join("AppData").join(leaf));
-                Dirs {
-                    config: app_data("APPDATA", "Roaming").join("Filewinch"),
-                    cache: app_data("LOCALAPPDATA", "Local").join("Filewinch").join("Cache"),
-                    home,
-                }
+                let local = app_data("LOCALAPPDATA", "Local");
+                let cache = match package {
+                    Some(family) => local.join("Packages").join(family).join("LocalCache").join("Filewinch"),
+                    None => local.join("Filewinch").join("Cache"),
+                };
+                Dirs { config: app_data("APPDATA", "Roaming").join("Filewinch"), cache, home }
             }
             Os::Linux => {
                 // XDG: a relative value is ignored. "Absolute" means a leading `/` (not the host's

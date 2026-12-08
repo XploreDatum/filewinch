@@ -181,3 +181,29 @@ fn os_words() {
     assert_eq!(Os::Linux.file_manager(), "Files");
     assert_eq!(Os::Windows.this_computer(), "This Computer");
 }
+
+#[cfg(windows)]
+#[test]
+fn test_runs_are_not_packaged() {
+    assert!(!crate::is_packaged());
+    assert_eq!(crate::package_family_name(), None);
+}
+
+#[test]
+fn packaged_windows_cache_is_the_packages_own() {
+    let vars = [("USERPROFILE", r"C:\Users\me"), ("APPDATA", r"C:\Users\me\AppData\Roaming"), ("LOCALAPPDATA", r"C:\Users\me\AppData\Local")];
+    let family = "XploreDatum.Filewinch_8wekyb3d8bbwe";
+    let d = Dirs::from_env_packaged(Os::Windows, env(&vars), family).unwrap();
+    let local = PathBuf::from(r"C:\Users\me\AppData\Local");
+    assert_eq!(d.cache, local.join("Packages").join(family).join("LocalCache").join("Filewinch"));
+    // Config is only Filewinch's: it stays put (Windows redirects it inside the package).
+    assert_eq!(d.config, PathBuf::from(r"C:\Users\me\AppData\Roaming").join("Filewinch"));
+    // Without LOCALAPPDATA, under the profile's AppData\Local.
+    let d = Dirs::from_env_packaged(Os::Windows, env(&vars[..2]), family).unwrap();
+    assert_eq!(d.cache, PathBuf::from(r"C:\Users\me").join("AppData").join("Local").join("Packages").join(family).join("LocalCache").join("Filewinch"));
+    // The override still wins, and other OSes ignore the package.
+    let d = Dirs::from_env_packaged(Os::Windows, env(&[("USERPROFILE", r"C:\Users\me"), (ROOT_ENV, r"D:\fw")]), family).unwrap();
+    assert_eq!(d.cache, PathBuf::from(r"D:\fw").join("cache"));
+    let mac = env(&[("HOME", "/Users/me")]);
+    assert_eq!(Dirs::from_env_packaged(Os::Mac, &mac, family), Dirs::from_env(Os::Mac, &mac));
+}

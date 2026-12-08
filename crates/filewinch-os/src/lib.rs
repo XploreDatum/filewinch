@@ -62,11 +62,47 @@ impl Os {
 /// Windows AppUserModelID, and the secret store's service name.
 pub const APP_ID: &str = "app.xpdt.filewinch";
 
-/// Tells Windows this process is [`APP_ID`], so the taskbar groups its windows under the
-/// Start Menu shortcut's icon. Elsewhere does nothing (Rune sets the Wayland app id).
-pub fn register_app_id() {
+/// Whether this process runs from an MSIX package (the Microsoft Store build). Windows then
+/// gives it the package's AppUserModelID and installs it read-only under
+/// `C:\Program Files\WindowsApps`. Always false off Windows.
+pub fn is_packaged() -> bool {
+    package_family_name().is_some()
+}
+
+/// The MSIX package family name (`<Identity Name>_<publisher hash>`) when this process runs from
+/// a package, else `None` (always `None` off Windows). [`dirs::Dirs::current`] uses it to put
+/// the cache in the package's own `LocalCache` folder.
+pub fn package_family_name() -> Option<String> {
     #[cfg(windows)]
     {
+        use windows_sys::Win32::Foundation::{ERROR_INSUFFICIENT_BUFFER, ERROR_SUCCESS};
+        use windows_sys::Win32::Storage::Packaging::Appx::GetCurrentPackageFamilyName;
+        let mut len = 0u32;
+        // SAFETY: a zero length with a null buffer only asks for the size (in UTF-16 units,
+        // the NUL included); APPMODEL_ERROR_NO_PACKAGE means no package.
+        if unsafe { GetCurrentPackageFamilyName(&mut len, std::ptr::null_mut()) } != ERROR_INSUFFICIENT_BUFFER || len == 0 {
+            return None;
+        }
+        let mut buf = vec![0u16; len as usize];
+        // SAFETY: `buf` holds `len` UTF-16 units, as `len` says.
+        if unsafe { GetCurrentPackageFamilyName(&mut len, buf.as_mut_ptr()) } != ERROR_SUCCESS {
+            return None;
+        }
+        let end = buf.iter().position(|&c| c == 0).unwrap_or(buf.len());
+        let name = String::from_utf16(&buf[..end]).ok()?;
+        (!name.is_empty()).then_some(name)
+    }
+    #[cfg(not(windows))]
+    None
+}
+
+/// Tells Windows this process is [`APP_ID`], so the taskbar groups its windows under the
+/// Start Menu shortcut's icon. Elsewhere does nothing (Rune sets the Wayland app id). Packaged
+/// ([`is_packaged`]) it does nothing too: the package's own id is the one pins and the Start
+/// Menu tile use, and overriding it splits the taskbar group.
+pub fn register_app_id() {
+    #[cfg(windows)]
+    if !is_packaged() {
         let wide: Vec<u16> = APP_ID.encode_utf16().chain(Some(0)).collect();
         // SAFETY: `wide` is NUL-terminated and outlives the call.
         unsafe {
